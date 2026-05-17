@@ -1,0 +1,333 @@
+import { useState, useMemo, useCallback, useRef } from "react";
+
+const ZONE_META = {
+  north: { label: "North Court", color: "#C9963A", rgb: "201,150,58", pin: "#E8B84B" },
+  south: { label: "South Atrium", color: "#3A82C9", rgb: "58,130,201", pin: "#4E9DE8" },
+  food:  { label: "Food Plaza",   color: "#C94A3A", rgb: "201,74,58",  pin: "#E86050" },
+};
+const zc = z => ZONE_META[z]?.color || "#C9963A";
+const zrgb = z => ZONE_META[z]?.rgb || "201,150,58";
+
+const CAT_ICONS = {
+  Fashion:"👗", Jewelry:"💎", Beauty:"✨", Electronics:"📱", Accessories:"⌚",
+  "Books & Media":"📚", Sportswear:"👟", Café:"☕", Japanese:"🍱", Italian:"🍝",
+  Burgers:"🍔", Indian:"🍛", Healthy:"🥗", French:"🥐", Bakery:"🧁",
+};
+const CATS = ["All", ...Object.keys(CAT_ICONS)];
+
+const STORES = [
+  { id:"N01", zone:"north", name:"Luxe & Co",       cat:"Fashion",       hours:"10:00 – 21:00", promo:"Summer edit — 20% off all dresses",           mx:72,  my:80  },
+  { id:"N02", zone:"north", name:"Swarovski",        cat:"Jewelry",       hours:"10:00 – 20:30", promo:"Free bracelet on orders over $150",            mx:154, my:80  },
+  { id:"N03", zone:"north", name:"Zara",              cat:"Fashion",       hours:"10:00 – 21:00", promo:"New arrivals — up to 30% off",                 mx:236, my:80  },
+  { id:"N04", zone:"north", name:"The Watch Bar",    cat:"Accessories",   hours:"11:00 – 20:00", promo:"Free strap replacement this week only",        mx:318, my:80  },
+  { id:"N05", zone:"north", name:"Lush",              cat:"Beauty",        hours:"10:00 – 21:00", promo:"Buy 3 bath bombs, get 1 free",                 mx:72,  my:162 },
+  { id:"N06", zone:"north", name:"Apple Store",      cat:"Electronics",   hours:"09:00 – 22:00", promo:"Trade-in and save up to $400",                 mx:154, my:162 },
+  { id:"N07", zone:"north", name:"Pandora",           cat:"Jewelry",       hours:"10:00 – 20:30", promo:"Complimentary gift wrapping all month",        mx:236, my:162 },
+  { id:"N08", zone:"north", name:"Books & Beyond",   cat:"Books & Media", hours:"09:00 – 21:00", promo:"3 for 2 on all bestsellers",                   mx:318, my:162 },
+  { id:"S01", zone:"south", name:"H&M",               cat:"Fashion",       hours:"10:00 – 21:00", promo:"Members receive an extra 10% off",             mx:464, my:80  },
+  { id:"S02", zone:"south", name:"Sephora",            cat:"Beauty",        hours:"10:00 – 21:00", promo:"Free deluxe samples with any purchase",       mx:546, my:80  },
+  { id:"S03", zone:"south", name:"Nike",               cat:"Sportswear",    hours:"10:00 – 21:00", promo:"20% off all running footwear",                mx:628, my:80  },
+  { id:"S04", zone:"south", name:"Mango",              cat:"Fashion",       hours:"10:00 – 20:30", promo:"End-of-season sale — up to 40% off",          mx:710, my:80  },
+  { id:"S05", zone:"south", name:"MAC Cosmetics",     cat:"Beauty",        hours:"10:00 – 21:00", promo:"Back-to-MAC recycling reward programme",      mx:464, my:162 },
+  { id:"S06", zone:"south", name:"Adidas",             cat:"Sportswear",    hours:"10:00 – 21:00", promo:"Buy 2, get 1 free on all accessories",        mx:546, my:162 },
+  { id:"S07", zone:"south", name:"Forever 21",        cat:"Fashion",       hours:"10:00 – 21:00", promo:"All tops just $15 this weekend",               mx:628, my:162 },
+  { id:"S08", zone:"south", name:"Foot Locker",       cat:"Sportswear",    hours:"10:00 – 20:30", promo:"Kids shoes: buy one, get one 50% off",        mx:710, my:162 },
+  { id:"F01", zone:"food",  name:"The Grand Café",    cat:"Café",          hours:"08:00 – 22:00", promo:"Free pastry with any coffee before noon",     mx:162, my:335 },
+  { id:"F02", zone:"food",  name:"Sushi Zen",          cat:"Japanese",      hours:"11:00 – 21:30", promo:"Lunch bento box — only $12.99",               mx:253, my:335 },
+  { id:"F03", zone:"food",  name:"Bella Italia",      cat:"Italian",       hours:"11:00 – 22:00", promo:"Two courses for $24 — Mon to Thu",            mx:344, my:335 },
+  { id:"F04", zone:"food",  name:"Shake Palace",      cat:"Burgers",       hours:"10:00 – 22:00", promo:"Double burger + shake combo — $14",           mx:435, my:335 },
+  { id:"F05", zone:"food",  name:"Spice Garden",      cat:"Indian",        hours:"11:00 – 21:30", promo:"Unlimited curry buffet — $15.99",             mx:526, my:335 },
+  { id:"F06", zone:"food",  name:"The Juice Bar",     cat:"Healthy",       hours:"08:00 – 20:00", promo:"Loyalty card — 10th drink is free",           mx:617, my:335 },
+  { id:"F07", zone:"food",  name:"Crêpe Délice",      cat:"French",        hours:"09:00 – 21:00", promo:"Sweet + savoury combo for $11",               mx:307, my:418 },
+  { id:"F08", zone:"food",  name:"Cinnabon",           cat:"Bakery",        hours:"08:00 – 21:00", promo:"Half-dozen minis — $8.99",                    mx:472, my:418 },
+];
+
+const ZONE_LABELS = [
+  { id:"all", label:"All Zones" },
+  { id:"north", label:"North Court" },
+  { id:"south", label:"South Atrium" },
+  { id:"food",  label:"Food Plaza" },
+];
+
+export default function MallWayfinder() {
+  const [search, setSearch] = useState("");
+  const [selZone, setSelZone] = useState("all");
+  const [selCat, setSelCat] = useState("All");
+  const [activeStore, setActiveStore] = useState(null);
+  const [pin, setPin] = useState({ x: 394, y: 228 });
+  const [tab, setTab] = useState("map");
+  const svgRef = useRef(null);
+
+  const filtered = useMemo(() => {
+    const q = search.toLowerCase();
+    return STORES.filter(s =>
+      (!q || s.name.toLowerCase().includes(q) || s.cat.toLowerCase().includes(q) || s.id.toLowerCase().includes(q)) &&
+      (selZone === "all" || s.zone === selZone) &&
+      (selCat === "All" || s.cat === selCat)
+    );
+  }, [search, selZone, selCat]);
+
+  const filteredIds = useMemo(() => new Set(filtered.map(s => s.id)), [filtered]);
+
+  const handleMapClick = useCallback(e => {
+    if (e.target.closest(".store-pin")) return;
+    const svg = svgRef.current;
+    const rect = svg.getBoundingClientRect();
+    setPin({ x: (e.clientX - rect.left) * (800 / rect.width), y: (e.clientY - rect.top) * (490 / rect.height) });
+    setActiveStore(null);
+  }, []);
+
+  const S = { // style helpers
+    bg: "#0B0F1A",
+    card: "rgba(255,255,255,0.03)",
+    border: "rgba(255,255,255,0.08)",
+    gold: "#C9963A",
+    muted: "#5E5545",
+    text: "#EDE4D0",
+    sub: "#9A8E78",
+  };
+
+  const btnStyle = (active, color = S.gold) => ({
+    padding: "7px 16px", borderRadius: 20, border: `1px solid ${active ? color : S.border}`,
+    background: active ? `${color}28` : "transparent",
+    color: active ? color : S.sub, fontSize: 11, cursor: "pointer",
+    letterSpacing: "0.08em", fontWeight: active ? 600 : 400, transition: "all 0.18s",
+  });
+
+  const zoneBtn = id => {
+    const c = id === "all" ? S.gold : zc(id);
+    return btnStyle(selZone === id, c);
+  };
+
+  return (
+    <div style={{ minHeight:"100vh", background: S.bg, color: S.text, fontFamily:"'Segoe UI',system-ui,sans-serif", fontSize:14 }}>
+
+      {/* ── HEADER ── */}
+      <div style={{ background:"#0D1220", borderBottom:`1px solid ${S.border}`, padding:"18px 20px 14px" }}>
+        <div style={{ maxWidth:1280, margin:"0 auto" }}>
+          <div style={{ display:"flex", alignItems:"flex-end", justifyContent:"space-between", flexWrap:"wrap", gap:12, marginBottom:14 }}>
+            <div>
+              <div style={{ fontSize:10, letterSpacing:5, color: S.gold, marginBottom:3 }}>WELCOME TO</div>
+              <div style={{ fontSize:"clamp(20px,3.5vw,34px)", fontWeight:300, letterSpacing:3, color:"#EDE4D0", lineHeight:1.1 }}>
+                THE <span style={{ fontWeight:700, color: S.gold }}>GRAND ARCADIA</span>
+              </div>
+              <div style={{ fontSize:10, letterSpacing:4, color: S.muted, marginTop:4 }}>SHOPPING · DINING · LIFESTYLE</div>
+            </div>
+            <div style={{ flex:"1 1 260px", maxWidth:400, position:"relative" }}>
+              <input value={search} onChange={e => setSearch(e.target.value)}
+                placeholder="Search stores or categories…"
+                style={{ width:"100%", boxSizing:"border-box", background:"rgba(255,255,255,0.05)",
+                  border:`1px solid ${search ? S.gold+"80" : S.border}`, borderRadius:30,
+                  padding:"11px 44px 11px 18px", color: S.text, fontSize:13, outline:"none" }} />
+              <span style={{ position:"absolute", right:15, top:"50%", transform:"translateY(-50%)", color: S.gold, fontSize:18, pointerEvents:"none" }}>⌕</span>
+            </div>
+          </div>
+          <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", flexWrap:"wrap", gap:10 }}>
+            <div style={{ display:"flex", gap:6, flexWrap:"wrap" }}>
+              {ZONE_LABELS.map(z => (
+                <button key={z.id} style={zoneBtn(z.id)} onClick={() => setSelZone(z.id)}>{z.label.toUpperCase()}</button>
+              ))}
+            </div>
+            <div style={{ display:"flex", gap:6 }}>
+              <button style={btnStyle(tab==="map")} onClick={() => setTab("map")}>⊞ MAP</button>
+              <button style={btnStyle(tab==="dir")} onClick={() => setTab("dir")}>☰ DIRECTORY</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* ── MAIN ── */}
+      <div style={{ maxWidth:1280, margin:"0 auto", padding:"20px 16px" }}>
+        {tab === "map" ? (
+          <>
+            <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:12, fontSize:11, color: S.muted, flexWrap:"wrap", gap:8 }}>
+              <span style={{ color: "#4CAF8A", letterSpacing:1 }}>◎ CLICK MAP TO MOVE "YOU ARE HERE" · CLICK A PIN FOR STORE DETAILS</span>
+              <span>{filtered.length} / {STORES.length} stores shown</span>
+            </div>
+            <div style={{ display:"flex", gap:16, alignItems:"flex-start", flexWrap:"wrap" }}>
+              {/* SVG MAP */}
+              <div style={{ flex:"1 1 520px", background: S.card, border:`1px solid ${S.border}`, borderRadius:14, overflow:"hidden", minWidth:0 }}>
+                <svg ref={svgRef} viewBox="0 0 800 490" onClick={handleMapClick} style={{ width:"100%", display:"block", cursor:"crosshair" }}>
+                  <rect width="800" height="490" fill="#080D18"/>
+                  {/* Grid */}
+                  {[80,160,240,320,400,480,560,640,720].map(x=><line key={`gx${x}`} x1={x} y1={0} x2={x} y2={490} stroke="rgba(255,255,255,0.025)" strokeWidth="1"/>)}
+                  {[100,200,300,400].map(y=><line key={`gy${y}`} x1={0} y1={y} x2={800} y2={y} stroke="rgba(255,255,255,0.025)" strokeWidth="1"/>)}
+                  {/* Corridors */}
+                  <rect x="370" y="60" width="60" height="155" fill="rgba(255,255,255,0.02)"/>
+                  <rect x="190" y="207" width="55" height="65" fill="rgba(255,255,255,0.02)"/>
+                  <rect x="560" y="207" width="55" height="65" fill="rgba(255,255,255,0.02)"/>
+                  {/* Escalator icons */}
+                  {[[215,232],[583,232]].map(([x,y],i) => (
+                    <g key={i} opacity="0.35">
+                      <rect x={x-12} y={y-10} width="24" height="20" rx="3" fill="none" stroke="#ffffff" strokeWidth="0.5"/>
+                      <line x1={x-6} y1={y+4} x2={x+6} y2={y-4} stroke="#ffffff" strokeWidth="0.8"/>
+                      <circle cx={x-6} cy={y+4} r="2" fill="#ffffff"/>
+                    </g>
+                  ))}
+                  {/* Main entrance */}
+                  <rect x="340" y="480" width="120" height="10" rx="0" fill="rgba(201,150,58,0.2)"/>
+                  <text x="400" y="488" textAnchor="middle" fontSize="7.5" fill={S.gold} letterSpacing="3" opacity="0.6">MAIN ENTRANCE</text>
+
+                  {/* ZONE: North Court */}
+                  <rect x="20" y="20" width="355" height="190" rx="10" fill={`rgba(${zrgb("north")},0.07)`} stroke={zc("north")} strokeWidth="1" strokeOpacity="0.35"/>
+                  <text x="197" y="42" textAnchor="middle" fontSize="9.5" fill={zc("north")} letterSpacing="3.5" opacity="0.85" fontWeight="600">✦  NORTH COURT</text>
+                  {/* ZONE: South Atrium */}
+                  <rect x="425" y="20" width="355" height="190" rx="10" fill={`rgba(${zrgb("south")},0.07)`} stroke={zc("south")} strokeWidth="1" strokeOpacity="0.35"/>
+                  <text x="602" y="42" textAnchor="middle" fontSize="9.5" fill={zc("south")} letterSpacing="3.5" opacity="0.85" fontWeight="600">◈  SOUTH ATRIUM</text>
+                  {/* ZONE: Food Plaza */}
+                  <rect x="120" y="270" width="560" height="185" rx="10" fill={`rgba(${zrgb("food")},0.07)`} stroke={zc("food")} strokeWidth="1" strokeOpacity="0.35"/>
+                  <text x="400" y="292" textAnchor="middle" fontSize="9.5" fill={zc("food")} letterSpacing="3.5" opacity="0.85" fontWeight="600">◉  FOOD PLAZA</text>
+
+                  {/* Store Pins */}
+                  {STORES.map(s => {
+                    const vis = filteredIds.has(s.id);
+                    const act = activeStore?.id === s.id;
+                    const c = zc(s.zone);
+                    return (
+                      <g key={s.id} className="store-pin" onClick={e => { e.stopPropagation(); setActiveStore(act ? null : s); }} style={{ cursor:"pointer" }} opacity={vis ? 1 : 0.12}>
+                        {act && <circle cx={s.mx} cy={s.my} r="20" fill={c} opacity="0.15"/>}
+                        <circle cx={s.mx} cy={s.my} r={act ? 14 : 11} fill={act ? c : `${c}2A`} stroke={c} strokeWidth={act ? 1.5 : 1}/>
+                        <text x={s.mx} y={s.my+1} textAnchor="middle" dominantBaseline="middle" fontSize={act ? 7.5 : 6.5} fill={act ? "#fff" : c} fontWeight="700">{s.id}</text>
+                        {act && <>
+                          <rect x={s.mx-46} y={s.my-30} width="92" height="13" rx="4" fill="#0B0F1A" stroke={c} strokeWidth="0.5"/>
+                          <text x={s.mx} y={s.my-23} textAnchor="middle" fontSize="7" fill={c}>{s.name}</text>
+                        </>}
+                      </g>
+                    );
+                  })}
+
+                  {/* You Are Here */}
+                  <g style={{ pointerEvents:"none" }}>
+                    <circle cx={pin.x} cy={pin.y} r="22" fill="none" stroke="#4CAF8A" strokeWidth="1" strokeDasharray="5 3" opacity="0.5"/>
+                    <circle cx={pin.x} cy={pin.y} r="9" fill="#4CAF8A"/>
+                    <circle cx={pin.x} cy={pin.y} r="4" fill="#fff"/>
+                    <text x={pin.x} y={pin.y-16} textAnchor="middle" fontSize="7" fill="#4CAF8A" letterSpacing="0.08em" fontWeight="700">YOU ARE HERE</text>
+                  </g>
+
+                  {/* Legend */}
+                  <g transform="translate(615,446)">
+                    <rect width="168" height="36" rx="6" fill="rgba(0,0,0,0.65)" stroke="rgba(255,255,255,0.07)" strokeWidth="0.5"/>
+                    {[["north","North Court",12,13],["south","South Atrium",12,25],["food","Food Plaza",90,13]].map(([z,l,x,y]) => (
+                      <g key={z}><circle cx={x} cy={y} r="4.5" fill={zc(z)}/><text x={x+10} y={y+1} dominantBaseline="middle" fontSize="7.5" fill={zc(z)}>{l}</text></g>
+                    ))}
+                    <circle cx="90" cy="25" r="4.5" fill="#4CAF8A"/>
+                    <text x="100" y="26" dominantBaseline="middle" fontSize="7.5" fill="#4CAF8A">You Are Here</text>
+                  </g>
+
+                  {/* Compass */}
+                  <g transform="translate(762,35)">
+                    <circle cx="0" cy="0" r="16" fill="rgba(0,0,0,0.55)" stroke="rgba(255,255,255,0.1)" strokeWidth="0.5"/>
+                    <polygon points="0,-11 -4,0 0,2 4,0" fill={S.gold}/>
+                    <polygon points="0,11 -4,0 0,-2 4,0" fill={S.muted}/>
+                    <text x="0" y="-13" textAnchor="middle" fontSize="6.5" fill={S.gold} fontWeight="700">N</text>
+                  </g>
+                </svg>
+              </div>
+
+              {/* DETAIL PANEL */}
+              {activeStore ? (
+                <div style={{ width:300, flexShrink:0, background: S.card, border:`1px solid ${zc(activeStore.zone)}44`, borderRadius:14, padding:22, position:"relative" }}>
+                  <button onClick={() => setActiveStore(null)} style={{ position:"absolute", top:14, right:14, width:26, height:26, borderRadius:"50%", border:`1px solid ${S.border}`, background:"rgba(255,255,255,0.04)", color: S.sub, cursor:"pointer", fontSize:13, display:"flex", alignItems:"center", justifyContent:"center" }}>✕</button>
+                  <div style={{ fontSize:9.5, color: zc(activeStore.zone), letterSpacing:3, marginBottom:7 }}>{ZONE_META[activeStore.zone].label.toUpperCase()} · {activeStore.id}</div>
+                  <div style={{ fontSize:22, fontWeight:300, color:"#F0E6D0", marginBottom:3 }}>{activeStore.name}</div>
+                  <div style={{ fontSize:12, color: S.muted, marginBottom:20 }}>{CAT_ICONS[activeStore.cat]} {activeStore.cat}</div>
+                  <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
+                    <div style={{ background:"rgba(255,255,255,0.03)", borderRadius:9, padding:"11px 14px" }}>
+                      <div style={{ fontSize:9, letterSpacing:2.5, color: S.muted, marginBottom:4 }}>HOURS</div>
+                      <div style={{ fontSize:14, color: S.text }}>🕐 {activeStore.hours}</div>
+                    </div>
+                    <div style={{ background:`rgba(${zrgb(activeStore.zone)},0.1)`, border:`1px solid ${zc(activeStore.zone)}30`, borderRadius:9, padding:"11px 14px" }}>
+                      <div style={{ fontSize:9, letterSpacing:2.5, color: zc(activeStore.zone), marginBottom:5 }}>CURRENT PROMOTION</div>
+                      <div style={{ fontSize:13, color: S.text, lineHeight:1.55 }}>🎁 {activeStore.promo}</div>
+                    </div>
+                    <div style={{ background:"rgba(255,255,255,0.03)", borderRadius:9, padding:"11px 14px" }}>
+                      <div style={{ fontSize:9, letterSpacing:2.5, color: S.muted, marginBottom:4 }}>LOCATION</div>
+                      <div style={{ fontSize:13, color: S.text }}>Store {activeStore.id} · {ZONE_META[activeStore.zone].label}</div>
+                    </div>
+                  </div>
+                  <button onClick={() => setPin({ x: activeStore.mx, y: activeStore.my })}
+                    style={{ marginTop:16, width:"100%", padding:"12px 0", background:`rgba(${zrgb(activeStore.zone)},0.12)`, border:`1px solid ${zc(activeStore.zone)}55`, borderRadius:9, color: zc(activeStore.zone), fontSize:11, letterSpacing:2, cursor:"pointer", fontWeight:600 }}>
+                    ◎ NAVIGATE HERE
+                  </button>
+                </div>
+              ) : (
+                <div style={{ width:300, flexShrink:0, background: S.card, border:`1px solid ${S.border}`, borderRadius:14, padding:22 }}>
+                  <div style={{ fontSize:10, letterSpacing:3, color: S.muted, marginBottom:16 }}>ZONE GUIDE</div>
+                  {Object.entries(ZONE_META).map(([id, z]) => (
+                    <div key={id} onClick={() => { setSelZone(id); setActiveStore(null); }}
+                      style={{ display:"flex", alignItems:"center", gap:12, padding:"12px 14px", borderRadius:9, border:`1px solid ${z.color}22`, background:`rgba(${zrgb(id)},0.05)`, marginBottom:8, cursor:"pointer", transition:"all 0.15s" }}
+                      onMouseEnter={e => e.currentTarget.style.background = `rgba(${zrgb(id)},0.12)`}
+                      onMouseLeave={e => e.currentTarget.style.background = `rgba(${zrgb(id)},0.05)`}
+                    >
+                      <div style={{ width:10, height:10, borderRadius:"50%", background: z.color, flexShrink:0 }}/>
+                      <div>
+                        <div style={{ fontSize:13, color: z.color, fontWeight:600 }}>{z.label}</div>
+                        <div style={{ fontSize:11, color: S.muted, marginTop:2 }}>{STORES.filter(s=>s.zone===id).length} stores</div>
+                      </div>
+                    </div>
+                  ))}
+                  <div style={{ marginTop:16, padding:"12px 14px", borderRadius:9, border:`1px solid rgba(76,175,138,0.25)`, background:"rgba(76,175,138,0.06)", fontSize:11, color:"#4CAF8A", lineHeight:1.6 }}>
+                    <strong style={{ display:"block", letterSpacing:1.5, marginBottom:4, fontSize:9 }}>TIP</strong>
+                    Click anywhere on the map to move your position marker, or click a store pin for details.
+                  </div>
+                </div>
+              )}
+            </div>
+          </>
+        ) : (
+          /* ── DIRECTORY ── */
+          <>
+            <div style={{ display:"flex", gap:6, flexWrap:"wrap", marginBottom:16 }}>
+              {CATS.map(c => (
+                <button key={c} style={btnStyle(selCat===c)} onClick={() => setSelCat(c)}>
+                  {CAT_ICONS[c] || "🏪"} {c.toUpperCase()}
+                </button>
+              ))}
+            </div>
+            <div style={{ fontSize:11, color: S.muted, marginBottom:16, letterSpacing:1 }}>
+              SHOWING <span style={{ color: S.gold }}>{filtered.length}</span> STORES
+            </div>
+            <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(270px,1fr))", gap:10 }}>
+              {filtered.map(s => (
+                <div key={s.id} onClick={() => { setActiveStore(s); setTab("map"); }}
+                  style={{ background: S.card, border:`1px solid ${zc(s.zone)}28`, borderRadius:12, padding:"16px 18px", cursor:"pointer", transition:"border-color 0.18s" }}
+                  onMouseEnter={e => e.currentTarget.style.borderColor = zc(s.zone)+"88"}
+                  onMouseLeave={e => e.currentTarget.style.borderColor = zc(s.zone)+"28"}
+                >
+                  <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:8, marginBottom:8 }}>
+                    <div>
+                      <div style={{ fontSize:9.5, color: zc(s.zone), letterSpacing:2.5, marginBottom:3 }}>{s.id} · {ZONE_META[s.zone].label}</div>
+                      <div style={{ fontSize:16, fontWeight:400, color:"#F0E6D0" }}>{s.name}</div>
+                    </div>
+                    <div style={{ fontSize:11, color: S.muted, background:"rgba(255,255,255,0.04)", padding:"4px 10px", borderRadius:20, whiteSpace:"nowrap", flexShrink:0 }}>
+                      {CAT_ICONS[s.cat]} {s.cat}
+                    </div>
+                  </div>
+                  <div style={{ fontSize:11.5, color: S.sub, marginBottom:8 }}>⏱ {s.hours}</div>
+                  <div style={{ fontSize:12, color: zc(s.zone), background:`rgba(${zrgb(s.zone)},0.1)`, borderRadius:8, padding:"8px 12px", lineHeight:1.5 }}>
+                    🎁 {s.promo}
+                  </div>
+                </div>
+              ))}
+              {filtered.length === 0 && (
+                <div style={{ gridColumn:"1/-1", textAlign:"center", padding:"60px 20px", color: S.muted, fontSize:13 }}>
+                  No stores match your search. Try a different name or category.
+                </div>
+              )}
+            </div>
+          </>
+        )}
+
+        {/* ── FOOTER STATS ── */}
+        <div style={{ marginTop:36, borderTop:`1px solid ${S.border}`, paddingTop:24, display:"flex", gap:32, flexWrap:"wrap", justifyContent:"center" }}>
+          {[["24","Total Stores"],["8","Dining Options"],["3","Zones"],["24","Open Today"]].map(([v,l]) => (
+            <div key={l} style={{ textAlign:"center" }}>
+              <div style={{ fontSize:28, fontWeight:300, color: S.gold, lineHeight:1 }}>{v}</div>
+              <div style={{ fontSize:9, letterSpacing:3, color: S.muted, marginTop:5 }}>{l.toUpperCase()}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
